@@ -1,5 +1,5 @@
 export const validateRegister = (data) => {
-    const errors = [];
+    const errors = []
     
     if (!data.first_name || data.first_name.trim().length < 2) {
         errors.push('First name is required and must be at least 2 characters');
@@ -21,10 +21,7 @@ export const validateRegister = (data) => {
         errors.push('Password is required and must be at least 6 characters');
     }
     
-    return {
-        isValid: errors.length === 0,
-        errors
-    };
+    return { isValid: errors.length === 0, errors };
 };
 
 export const isValidEmail = (email) => {
@@ -37,13 +34,8 @@ export const validateAddress = (data) => {
     const requiredFields = ['full_name', 'phone', 'address_line1', 'city', 'state', 'pincode', 'country'];
     
     for (const field of requiredFields) {
-        if (!data[field] || data[field].trim().length === 0) {
-            errors.push(`${field} is required`);
-        }
+        if (!data[field] || data[field].trim().length === 0)  errors.push(`${field} is required`);
     }
     
-    return {
-        isValid: errors.length === 0,
-        errors
-    };
+    return { isValid: errors.length === 0, errors };
 };

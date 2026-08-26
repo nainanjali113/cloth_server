@@ -1,5 +1,5 @@
 import express from 'express'
-import mongoose from 'mongoose'
+import mongoose, { mongo } from 'mongoose'
 import dotenv from 'dotenv'
 import cors from 'cors'
 import helmet from 'helmet'
@@ -34,7 +34,11 @@ const limiter = rateLimit({
 
 app.use(limiter)
 
-app.use('/', router)
+mongoose.connect(process.env.DBURL)
+    .then(() => console.log('Database is connected successfully'))
+    .catch((err) => console.log('Database is not connected'))
+
+app.use('/api', router)
 
 app.listen(PORT, () => { console.log(`Server is running on port ${PORT}`) })
 

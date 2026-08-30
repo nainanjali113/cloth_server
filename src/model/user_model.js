@@ -9,7 +9,7 @@ const userSchema = new mongoose.Schema({
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     password: { type: String, required: true },
     is_active: { type: Boolean, default: true },
-    is_delete: { type: Boolean, default: false },
+    is_delete: { type: Boolean, default: false }, 
     address_list: [{
         full_name: { type: String, required: true },
         phone: { type: String, required: true },

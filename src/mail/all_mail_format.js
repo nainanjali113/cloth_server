@@ -1,28 +1,29 @@
 import nodemailer from 'nodemailer';
 import dotenv from 'dotenv';
 
-dotenv.config({quiet:true});
+dotenv.config({ quiet: true });
 
-// Create a transporter using SMTP
+// ✅ FIX 1: Port and secure settings
 const transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST || "smtp.gmail.com",
-    port: parseInt(process.env.SMTP_PORT) || 587,
-    secure: process.env.SMTP_SECURE === 'true',
+    host: 'smtp.gmail.com',
+    port: 465,
+    secure: true,
     auth: {
         user: process.env.SMTP_USER,
         pass: process.env.SMTP_PASS,
     },
 });
 
-export const sendOTPEmail = async (email, name, otp) => {
+// 1. Email Verification OTP (Registration)
+export const sendOTPEmail = async (email, first_name, otp) => {
     try {
         const info = await transporter.sendMail({
-            from: process.env.SMTP_USER,
+            from: `"E-Shop" <${process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER}>`,
             to: email,
             subject: "Email Verification OTP",
             html: `
                 <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-                    <h2 style="color: #333;">Hello ${name},</h2>
+                    <h2 style="color: #333;">Hello ${first_name},</h2>
                     <p>Thank you for registering with E-Shop. Please use the following OTP to verify your email address:</p>
                     <div style="background-color: #f4f4f4; padding: 20px; text-align: center; font-size: 32px; font-weight: bold; letter-spacing: 5px; margin: 20px 0;">
                         ${otp}
@@ -33,10 +34,11 @@ export const sendOTPEmail = async (email, name, otp) => {
             `
         });
         return { success: true, messageId: info.messageId };
-    } 
+    }
     catch (err) {
         console.error('Error sending OTP email:', err);
-        throw new Error('Failed to send OTP email');
+        // ✅ FIX 2: return instead of throw
+        return { success: false, error: err.message };
     }
 };
 
@@ -44,7 +46,7 @@ export const sendOTPEmail = async (email, name, otp) => {
 export const sendPasswordResetEmail = async (email, name, otp) => {
     try {
         const info = await transporter.sendMail({
-            from: `"E-Shop" <${process.env.SMTP_FROM_EMAIL || 'noreply@eshop.com'}>`,
+            from: `"E-Shop" <${process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER}>`,
             to: email,
             subject: "Password Reset OTP",
             html: `
@@ -62,7 +64,7 @@ export const sendPasswordResetEmail = async (email, name, otp) => {
         return { success: true, messageId: info.messageId };
     } catch (err) {
         console.error('Error sending password reset email:', err);
-        throw new Error('Failed to send password reset email');
+        return { success: false, error: err.message };
     }
 };
 
@@ -70,7 +72,7 @@ export const sendPasswordResetEmail = async (email, name, otp) => {
 export const sendPasswordChangeOTPEmail = async (email, name, otp) => {
     try {
         const info = await transporter.sendMail({
-            from: process.env.SMTP_USER,
+            from: `"E-Shop" <${process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER}>`,
             to: email,
             subject: "Password Change OTP",
             html: `
@@ -88,6 +90,6 @@ export const sendPasswordChangeOTPEmail = async (email, name, otp) => {
         return { success: true, messageId: info.messageId };
     } catch (err) {
         console.error('Error sending password change OTP email:', err);
-        throw new Error('Failed to send password change OTP email');
+        return { success: false, error: err.message };
     }
 };

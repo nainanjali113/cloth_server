@@ -1,5 +1,5 @@
 import express from 'express'
-import mongoose, { mongo } from 'mongoose'
+import mongoose from 'mongoose'
 import dotenv from 'dotenv'
 import cors from 'cors'
 import helmet from 'helmet'
@@ -36,7 +36,7 @@ app.use(limiter)
 
 mongoose.connect(process.env.DBURL)
     .then(() => console.log('Database is connected successfully'))
-    .catch((err) => console.log('Database is not connected'))
+    .catch((err) => console.log('Database is not connected', err.message))
 
 app.use('/api', router)
 

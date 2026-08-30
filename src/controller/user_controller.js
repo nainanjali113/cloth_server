@@ -4,6 +4,8 @@ import { sendOTPEmail, sendPasswordResetEmail, sendPasswordChangeOTPEmail } from
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import dotenv from 'dotenv';
+import { ValidName, ValidEmail, ValidGender, ValidPassword } from '../validation/validation.js';
+import { allError } from '../middleware/errorhandling.js'
 
 dotenv.config({ quiet: true });
 
@@ -14,30 +16,54 @@ export const createAccount = async (req, res) => {
     try {
         const { first_name, last_name, gender, email, password } = req.body;
 
+        if (!first_name) return res.status(400).json({ success: false, message: 'First name is required' });
+        if (!last_name) return res.status(400).json({ success: false, message: 'Last name is required' });
+        if (!gender) return res.status(400).json({ success: false, message: 'Gender is required' });
+        if (!email) return res.status(400).json({ success: false, message: 'Email is required' });
+        if (!password) return res.status(400).json({ success: false, message: 'Password is required' });
+
+        if (!ValidName(first_name)) return res.status(400).json({ success: false, message: 'Invalid first name' });
+        if (!ValidName(last_name)) return res.status(400).json({ success: false, message: 'Invalid last name' });
+        if (!ValidGender(gender)) return res.status(400).json({ success: false, message: 'Invalid gender' });
+        if (!ValidEmail(email)) return res.status(400).json({ success: false, message: 'Invalid email' });
+        if (!ValidPassword(password)) return res.status(400).json({ success: false, message: 'Invalid password' });
+
         const existingUser = await User.findOne({ email: email.toLowerCase() });
-        if (existingUser) {
-            return res.status(400).json({ success: false, message: 'User already exists with this email' })  }
+        if (existingUser) { return res.status(400).json({ success: false, message: 'User already exists with this email' }) }
 
         const hashedPassword = await bcrypt.hash(password, 10);
-
         const otp = generateOTP();
         const otpExpiry = new Date(Date.now() + 5 * 60 * 1000);
 
-        const user = await User.create({ first_name, last_name, gender, email: email.toLowerCase(),
+        const user = await User.create({
+            first_name,
+            last_name,
+            gender,
+            email: email.toLowerCase(),
             password: hashedPassword,
-            verification: { otp: otp, otp_expiry: otpExpiry, is_verified: false, otp_attempts: 0,
-             max_otp_attempts: 3, lock_until: null, lock_count: 0, last_otp_sent: new Date() },
-            is_active: true, is_delete: false, address_list: []  });
+            verification: {
+                otp: otp,
+                otp_expiry: otpExpiry,
+                is_verified: false,
+                otp_attempts: 0,
+                max_otp_attempts: 3,
+                lock_until: null, lock_count: 0,
+                last_otp_sent: new Date()
+            },
+        });
 
-        await sendOTPEmail(email, first_name, otp);
+        // ✅ FIX: await the email + log failure instead of firing and forgetting
+        const emailResult = await sendOTPEmail(email, first_name, otp);
+        if (!emailResult.success) {
+            console.error('Failed to send OTP email during signup:', emailResult.error);
+        }
 
-        res.status(201).json({ success: true,
-            message: 'Account created successfully. Please verify your email with OTP.',
-            data: { email: user.email, name: `${user.first_name} ${user.last_name}` } });
-
-    } 
-    catch (error) { console.error('Create account error:', error);
-        res.status(500).json({ success: false, message: 'Error creating account', error: error.message })  }
+        res.status(201).json({
+            success: true, message: 'Account created successfully. Please verify your email with OTP.',
+            data: { user_id: user._id, email: user.email, name: `${first_name} ${last_name}` }
+        });
+    }
+    catch (error) { allError(error, res) }
 };
 
 
@@ -45,27 +71,34 @@ export const verifyOTP = async (req, res) => {
     try {
         const { email, otp } = req.body;
 
-        if (!email || !otp) return res.status(400).json({ success: false, message: 'Email and OTP are required' }); 
+        if (!email || !otp) return res.status(400).json({ success: false, message: 'Email and OTP are required' });
 
         const user = await User.findOne({ email: email.toLowerCase() });
-        if (!user) return res.status(404).json({ success: false, message: 'User not found' }); 
+        if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
         // Check if account is locked
-        if (isAccountLocked(user)) { const remainingTime = getRemainingLockTime(user);
-            return res.status(403).json({ success: false,
+        if (isAccountLocked(user)) {
+            const remainingTime = getRemainingLockTime(user);
+            return res.status(403).json({
+                success: false,
                 message: `Account is locked. Please try again after ${Math.ceil(remainingTime / 60)} minutes.`,
-                remaining_time: remainingTime })  }
+                remaining_time: remainingTime
+            })
+        }
 
         // Check if already verified
         if (user.verification.is_verified) {
-            return res.status(400).json({ success: false, message: 'Email already verified' }); }
+            return res.status(400).json({ success: false, message: 'Email already verified' });
+        }
 
         // Check OTP expiry
         if (new Date(user.verification.otp_expiry) < new Date()) {
-            return res.status(400).json({ success: false, message: 'OTP has expired. Please request a new one.' })  }
+            return res.status(400).json({ success: false, message: 'OTP has expired. Please request a new one.' })
+        }
 
-        // Check OTP
-        if (user.verification.otp !== otp) { user.verification.otp_attempts += 1;
+        // ✅ FIX: compare as strings to avoid type-mismatch (number vs string) false negatives
+        if (String(user.verification.otp) !== String(otp)) {
+            user.verification.otp_attempts += 1;
 
             // Check if max attempts reached
             if (user.verification.otp_attempts >= user.verification.max_otp_attempts) {
@@ -76,16 +109,19 @@ export const verifyOTP = async (req, res) => {
 
                 await user.save();
 
-                return res.status(403).json({ success: false,
+                return res.status(403).json({
+                    success: false,
                     message: `Too many failed attempts. Account locked for ${lockDuration.duration} ${lockDuration.unit}(s).`,
                     lock_duration: lockDuration.duration,
                     lock_unit: lockDuration.unit,
-                    lock_count: user.verification.lock_count });
+                    lock_count: user.verification.lock_count
+                });
             }
 
             await user.save();
 
-            return res.status(400).json({ success: false,
+            return res.status(400).json({
+                success: false,
                 message: `Invalid OTP. ${user.verification.max_otp_attempts - user.verification.otp_attempts} attempts remaining.`,
                 attempts_remaining: user.verification.max_otp_attempts - user.verification.otp_attempts
             });
@@ -101,19 +137,25 @@ export const verifyOTP = async (req, res) => {
         await user.save();
 
         // Generate JWT token
-        const token = jwt.sign( { userId: user._id, email: user.email, role: user.role },
-            JWT_SECRET, { expiresIn: '1d' } );
+        const token = jwt.sign({ userId: user._id, email: user.email, role: user.role },
+            JWT_SECRET, { expiresIn: '1d' });
 
-        res.status(200).json({ success: true, message: 'Email verified successfully',
-            data: { token, user: { id: user._id, email: user.email,
+        res.status(200).json({
+            success: true, message: 'Email verified successfully',
+            data: {
+                token, user: {
+                    id: user._id, email: user.email,
                     name: `${user.first_name} ${user.last_name}`, role: user.role,
-                    is_verified: user.verification.is_verified }
+                    is_verified: user.verification.is_verified
+                }
             }
         });
 
     }
-    catch (error) { console.error('Verify OTP error:', error);
-        res.status(500).json({ success: false, message: 'Error verifying OTP', error: error.message }); }
+    catch (error) {
+        console.error('Verify OTP error:', error);
+        res.status(500).json({ success: false, message: 'Error verifying OTP', error: error.message });
+    }
 };
 
 // 3. Resend OTP
@@ -128,13 +170,17 @@ export const resendOTP = async (req, res) => {
 
         // Check if already verified
         if (user.verification.is_verified) {
-            return res.status(400).json({ success: false, message: 'Email already verified' }) }
+            return res.status(400).json({ success: false, message: 'Email already verified' })
+        }
 
         // Check if account is locked
-        if (isAccountLocked(user)) { const remainingTime = getRemainingLockTime(user);
-            return res.status(403).json({ success: false,
+        if (isAccountLocked(user)) {
+            const remainingTime = getRemainingLockTime(user);
+            return res.status(403).json({
+                success: false,
                 message: `Account is locked. Please try again after ${Math.ceil(remainingTime / 60)} minutes.`,
-                remaining_time: remainingTime });
+                remaining_time: remainingTime
+            });
         }
 
         // Check if OTP was sent recently (prevent spam)
@@ -158,14 +204,19 @@ export const resendOTP = async (req, res) => {
         user.verification.last_otp_sent = new Date();
         await user.save();
 
-        // Send new OTP
-        sendOTPEmail(email, user.first_name, newOtp);
+        // ✅ FIX: await the email + log failure
+        const emailResult = await sendOTPEmail(email, user.first_name, newOtp);
+        if (!emailResult.success) {
+            console.error('Failed to resend OTP email:', emailResult.error);
+        }
 
         res.status(200).json({ success: true, message: 'New OTP sent successfully to your email' });
 
-    } 
-    catch (error) { console.error('Resend OTP error:', error);
-        res.status(500).json({ success: false, message: 'Error resending OTP', error: error.message }) }
+    }
+    catch (error) {
+        console.error('Resend OTP error:', error);
+        res.status(500).json({ success: false, message: 'Error resending OTP', error: error.message })
+    }
 };
 
 // 4. Login User
@@ -349,7 +400,10 @@ export const sendPasswordChangeOTP = async (req, res) => {
         await user.save();
 
         // Send password change OTP email
-        await sendPasswordChangeOTPEmail(user.email, user.first_name, otp);
+        const emailResult = await sendPasswordChangeOTPEmail(user.email, user.first_name, otp);
+        if (!emailResult.success) {
+            console.error('Failed to send password change OTP email:', emailResult.error);
+        }
 
         res.status(200).json({
             success: true,
@@ -412,8 +466,8 @@ export const changePassword = async (req, res) => {
             });
         }
 
-        // Check OTP
-        if (user.verification.otp !== otp) {
+        // ✅ FIX: string comparison
+        if (String(user.verification.otp) !== String(otp)) {
             user.verification.otp_attempts += 1;
 
             if (user.verification.otp_attempts >= user.verification.max_otp_attempts) {
@@ -532,7 +586,10 @@ export const forgotPassword = async (req, res) => {
         user.verification.last_otp_sent = new Date();
         await user.save();
 
-        await sendPasswordResetEmail(email, user.first_name, otp);
+        const emailResult = await sendPasswordResetEmail(email, user.first_name, otp);
+        if (!emailResult.success) {
+            console.error('Failed to send password reset email:', emailResult.error);
+        }
 
         res.status(200).json({
             success: true,
@@ -585,7 +642,8 @@ export const resetPassword = async (req, res) => {
             });
         }
 
-        if (user.verification.otp !== otp) {
+        // ✅ FIX: string comparison
+        if (String(user.verification.otp) !== String(otp)) {
             user.verification.otp_attempts += 1;
 
             if (user.verification.otp_attempts >= user.verification.max_otp_attempts) {

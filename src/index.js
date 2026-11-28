@@ -1,4 +1,3 @@
-
 import express from 'express'
 import cors from 'cors'
 import dotenv from 'dotenv'
@@ -33,6 +32,6 @@ mongoose.connect(process.env.MongoDB_URL)
     .then(() => console.log('Database is connected successfully...'))
     .catch((e) => console.log('Database is not connected...', e.message))
 
-app.use('/', router)
+app.use('api/', router)
 
 app.listen(port, () => console.log(`Server is Running on - http://localhost:${port}`))

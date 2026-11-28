@@ -1,11 +1,14 @@
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
-import user_model from '../model/user_model.js'
+import dotenv from 'dotenv'
+import User from '../model/user_model.js'
 import { Email_Otp } from '../mail/all_mail.js'
 import { generateOtp, OTP_EXPIRY_MS,OTP_MAX_ATTEMPTS,OTP_RESEND_COOLDOWN_MS,LOCK_DURATIONS_MS,} from '../utils/otpLock.js'
 
+dotenv.config({quiet:true})
+
 const signToken = (user) =>
-    jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '7d' })
+    jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '1d' })
 
 function applyLock(state) {
     // state = verification.user
@@ -24,7 +27,7 @@ export const Create_account = async (req, res) => {
         if (!first_name || !last_name || !gender || !email || !password)
             return res.status(400).json({ success: false, message: 'All fields required' })
 
-        const existing = await User.findOne({ email: email.toLowerCase() })
+        const existing = await User.findOne({ email: email })
         if (existing) return res.status(409).json({ success: false, message: 'Email already registered' })
 
         const hashed = await bcrypt.hash(password, 10)
@@ -124,7 +127,7 @@ export const Verify_Otp = async (req, res) => {
 export const Resend_Otp = async (req, res) => {
     try {
         const { email } = req.body
-        const user = await User.findOne({ email: email?.toLowerCase() })
+        const user = await User.findOne({ email: email })
         if (!user) return res.status(404).json({ success: false, message: 'User not found' })
 
         const v = user.verification.user

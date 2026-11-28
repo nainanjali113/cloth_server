@@ -8,7 +8,7 @@ const userSchema = new mongoose.Schema({
     last_name: { type: String, required: [true, 'Last name is required'], trim: true },
     gender: { type: String, required: [true, 'Gender is required'], enum: ['male', 'female', 'other'], },
     role: { type: String, enum: ['user', 'admin'], default: 'user' },
-    email: { type: String, required: [true, 'Email is required'], trim: true, lowercase: true },
+    email: { type: String, required: [true, 'Email is required'], trim: true, lowercase: true, unique:true },
     password: { type: String, required: [true, 'Password is required'], select: false },
 
     order_list: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Order' }],
@@ -49,6 +49,5 @@ const userSchema = new mongoose.Schema({
 },
     { timestamps: true })
 
-// userSchema.index({ email: 1 })
 
 export default mongoose.model('User', userSchema)

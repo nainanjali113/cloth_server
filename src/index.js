@@ -32,6 +32,6 @@ mongoose.connect(process.env.MongoDB_URL)
     .then(() => console.log('Database is connected successfully...'))
     .catch((e) => console.log('Database is not connected...', e.message))
 
-app.use('api/', router)
+app.use('/api', router)
 
 app.listen(port, () => console.log(`Server is Running on - http://localhost:${port}`))

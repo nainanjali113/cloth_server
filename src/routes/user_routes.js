@@ -23,3 +23,8 @@ router.patch('/profile', protect, Update_Profile)
 router.post('/address', protect, Add_Address)
 router.patch('/address/:address_id', protect, Update_Address)
 router.delete('/address/:address_id', protect, Delete_Address)
+
+
+router.use((req, res)=>{ res.status(404).send({status:false, success:false, msg:'Page Not Found...'}) })
+
+

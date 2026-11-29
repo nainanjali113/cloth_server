@@ -17,7 +17,7 @@ export const Email_Otp = async (email, first_name, otp) => {
     const info = await transporter.sendMail({
       from: process.env.SMTP_USER,
       to: email,                                  
-      subject: 'Your OTP code',
+      subject: 'Your OTP is',
       text: `Hi ${first_name}, your OTP is ${otp}. It expires in 5 minutes.`,
       html: `<p>Hi <b>${first_name}</b>,</p>
              <p>Your OTP is <b style="font-size:20px">${otp}</b></p>

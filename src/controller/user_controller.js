@@ -3,9 +3,11 @@ import jwt from 'jsonwebtoken'
 import dotenv from 'dotenv'
 import User from '../model/user_model.js'
 import { Email_Otp } from '../mail/all_mail.js'
-import { generateOtp, OTP_EXPIRY_MS,OTP_MAX_ATTEMPTS,OTP_RESEND_COOLDOWN_MS,LOCK_DURATIONS_MS,} from '../utils/otpLock.js'
+import { validPassword } from '../validation/all_validation.js'
+import { generateOtp, OTP_EXPIRY_MS, OTP_MAX_ATTEMPTS, OTP_RESEND_COOLDOWN_MS, LOCK_DURATIONS_MS, } from '../utils/otpLock.js'
+import { all_error } from '../middleware/error_handling.js'
 
-dotenv.config({quiet:true})
+dotenv.config({ quiet: true })
 
 const signToken = (user) =>
     jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '1d' })
@@ -30,28 +32,36 @@ export const Create_account = async (req, res) => {
         const existing = await User.findOne({ email: email })
         if (existing) return res.status(409).json({ success: false, message: 'Email already registered' })
 
-        const hashed = await bcrypt.hash(password, 10)
+        if (!validPassword(password))
+         return res.status(400).json({ success: false, message: 'Enter a valid password' })
+
+        // const hashed = await bcrypt.hash(password, 10)
         const otp = generateOtp()
 
         const user = await User.create({
-            first_name, last_name, gender,
+            first_name,
+            last_name,
+            gender,
             email: email.toLowerCase(),
-            password: hashed,
-            'verification.user.user_otp': otp,
-            'verification.user.otp_expired': new Date(Date.now() + OTP_EXPIRY_MS),
-            'verification.user.last_otp_sent': new Date(),
+            password,
+            verification: {
+                user: {
+                    user_otp: otp,
+                    otp_expired: new Date(Date.now() + OTP_EXPIRY_MS),
+                    last_otp_sent: new Date(),
+                },
+            },
         })
 
-        await Email_Otp(user.email, user.first_name, otp)
+        Email_Otp(user.email, user.first_name, otp)
 
         return res.status(201).json({
             success: true,
             message: 'Account created. OTP sent to email.',
             user_id: user._id,
         })
-    } catch (err) {
-        return res.status(500).json({ success: false, message: err.message })
     }
+    catch (err) { return all_error(err, res) }
 }
 
 
@@ -62,8 +72,7 @@ export const Verify_Otp = async (req, res) => {
         if (!email || !otp) return res.status(400).json({ success: false, message: 'Email & OTP required' })
 
         const user = await User.findOne({ email: email.toLowerCase() }).select(
-            '+verification.user.user_otp'
-        )
+            '+verification.user.user_otp')
         if (!user) return res.status(404).json({ success: false, message: 'User not found' })
 
         const v = user.verification.user
@@ -76,8 +85,7 @@ export const Verify_Otp = async (req, res) => {
             const mins = Math.ceil((v.lock_until - Date.now()) / 60000)
             return res.status(423).json({
                 success: false,
-                message: `Account locked. Try again in ${mins} minute(s).`,
-                lock_until: v.lock_until,
+                message: `Account locked. Try again in ${mins} minute(s).`, lock_until: v.lock_until,
             })
         }
 
@@ -118,9 +126,8 @@ export const Verify_Otp = async (req, res) => {
 
         const token = signToken(user)
         return res.json({ success: true, message: 'Verified successfully', token })
-    } catch (err) {
-        return res.status(500).json({ success: false, message: err.message })
     }
+    catch (err) { return all_error(err, res) }
 }
 
 // 3. RESEND OTP  (respects lock + cooldown)
@@ -156,9 +163,8 @@ export const Resend_Otp = async (req, res) => {
 
         await Email_Otp(user.email, user.first_name, otp)
         return res.json({ success: true, message: 'OTP resent' })
-    } catch (err) {
-        return res.status(500).json({ success: false, message: err.message })
     }
+    catch (err) { return all_error(err, res) }
 }
 
 // 4. LOGIN
@@ -184,9 +190,8 @@ export const Login = async (req, res) => {
             token,
             user: { id: user._id, first_name: user.first_name, email: user.email, role: user.role },
         })
-    } catch (err) {
-        return res.status(500).json({ success: false, message: err.message })
     }
+    catch (err) { return all_error(err, res) }
 }
 
 // 5. UPDATE PROFILE (name, gender, image — NOT email)
@@ -208,9 +213,8 @@ export const Update_Profile = async (req, res) => {
         if (!user) return res.status(404).json({ success: false, message: 'User not found' })
 
         return res.json({ success: true, message: 'Profile updated', user })
-    } catch (err) {
-        return res.status(500).json({ success: false, message: err.message })
     }
+    catch (err) { return all_error(err, res) }
 }
 
 // 6. ADDRESS CRUD
@@ -225,9 +229,8 @@ export const Add_Address = async (req, res) => {
         await user.save()
 
         return res.json({ success: true, message: 'Address added', address_list: user.address_list })
-    } catch (err) {
-        return res.status(500).json({ success: false, message: err.message })
     }
+    catch (err) { return all_error(err, res) }
 }
 
 export const Update_Address = async (req, res) => {
@@ -248,9 +251,8 @@ export const Update_Address = async (req, res) => {
         await user.save()
 
         return res.json({ success: true, message: 'Address updated', address_list: user.address_list })
-    } catch (err) {
-        return res.status(500).json({ success: false, message: err.message })
     }
+    catch (err) { return all_error(err, res) }
 }
 
 export const Delete_Address = async (req, res) => {
@@ -265,9 +267,8 @@ export const Delete_Address = async (req, res) => {
         addr.deleteOne()
         await user.save()
         return res.json({ success: true, message: 'Address deleted', address_list: user.address_list })
-    } catch (err) {
-        return res.status(500).json({ success: false, message: err.message })
     }
+    catch (err) { return all_error(err, res) }
 }
 
 // 7. FORGOT PASSWORD — request OTP
@@ -292,9 +293,8 @@ export const Forgot_Password = async (req, res) => {
 
         await Email_Otp(user.email, user.first_name, otp)
         return res.json({ success: true, message: 'OTP sent to your email' })
-    } catch (err) {
-        return res.status(500).json({ success: false, message: err.message })
     }
+    catch (err) { return all_error(err, res) }
 }
 
 // 8. RESET PASSWORD — verify OTP + set new password
@@ -332,10 +332,7 @@ export const Reset_Password = async (req, res) => {
                 })
             }
             await user.save()
-            return res.status(400).json({
-                success: false,
-                message: `Wrong OTP. ${OTP_MAX_ATTEMPTS - v.otp_attempts} attempt(s) left`,
-            })
+            return res.status(400).json({ success: false, message: `Wrong OTP. ${OTP_MAX_ATTEMPTS - v.otp_attempts} attempt(s) left`, })
         }
 
         // success
@@ -348,9 +345,9 @@ export const Reset_Password = async (req, res) => {
         await user.save()
 
         return res.json({ success: true, message: 'Password reset successful' })
-    } catch (err) {
-        return res.status(500).json({ success: false, message: err.message })
     }
+    catch (err) { return all_error(err, res) }
 }
+
 
 

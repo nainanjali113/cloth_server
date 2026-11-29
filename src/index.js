@@ -34,4 +34,8 @@ mongoose.connect(process.env.MongoDB_URL)
 
 app.use('/api', router)
 
+app.use((req, res)=>{ res.status(404).send({status:false, success:false, msg:'Invalid URL...'}) })
+
 app.listen(port, () => console.log(`Server is Running on - http://localhost:${port}`))
+
+
